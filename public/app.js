@@ -169,7 +169,7 @@ function renderAttendance() {
     }
     choices.push([0, "Absent", "choice-absent"]);
     return `<tr>
-      <td><div class="worker-cell"><div class="worker-avatar">${escapeHTML(initials)}</div><div><div class="worker-name">${escapeHTML(worker.name)}${fullShiftHours === 11 ? '<span class="worker-schedule">11h</span>' : ""}</div><div class="worker-role">${escapeHTML(worker.role || "Team member")}</div></div></div></td>
+      <td><div class="worker-cell"><div class="worker-avatar">${escapeHTML(initials)}</div><div><div class="worker-name"><button class="worker-calendar-trigger" type="button" data-worker-calendar="${worker.id}" aria-label="View ${escapeHTML(worker.name)}'s monthly attendance calendar">${escapeHTML(worker.name)}</button>${fullShiftHours === 11 ? '<span class="worker-schedule">11h</span>' : ""}</div><div class="worker-role">${escapeHTML(worker.role || "Team member")}</div></div></div></td>
       ${choices.map(([value, label, style]) => `
         <td class="attendance-choice ${style}"><label class="choice-label">
           <input type="radio" name="attendance-${worker.id}" value="${value}" data-worker="${worker.id}" ${hours === value ? "checked" : ""} aria-label="${label} for ${escapeHTML(worker.name)} on ${dateValue}">
@@ -201,7 +201,7 @@ function renderSalary() {
     const fullShiftDays = records.filter((hours) => hours === (worker.standard_hours || 12)).length;
     const absentDays = records.filter((hours) => hours === 0).length;
     return `<tr>
-      <td><div class="worker-cell"><div class="worker-avatar">${escapeHTML(worker.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase())}</div><div><div class="worker-name">${escapeHTML(worker.name)}${worker.standard_hours === 11 ? '<span class="worker-schedule">11h</span>' : ""}</div></div></div></td>
+      <td><div class="worker-cell"><div class="worker-avatar">${escapeHTML(worker.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase())}</div><div><div class="worker-name"><button class="worker-calendar-trigger" type="button" data-worker-calendar="${worker.id}" aria-label="View ${escapeHTML(worker.name)}'s monthly attendance calendar">${escapeHTML(worker.name)}</button>${worker.standard_hours === 11 ? '<span class="worker-schedule">11h</span>' : ""}</div></div></div></td>
       <td class="salary-cell">${currency(worker.salary)}</td>
       <td>${eightHourDays}</td>
       <td>${fullShiftDays}</td>
@@ -210,6 +210,98 @@ function renderSalary() {
       <td class="earned-cell">${currency(worker.earned)}</td>
     </tr>`;
   }).join("");
+}
+
+function setupWorkerCalendar() {
+  const dialog = $("#worker-calendar-dialog");
+  if (!dialog) return;
+  const monthInput = $("#worker-calendar-month");
+  const grid = $("#worker-calendar-grid");
+  let workerId = null;
+  let requestId = 0;
+
+  const renderCalendar = (worker, month) => {
+    const [year, monthNumber] = month.split("-").map(Number);
+    const firstWeekday = new Date(Date.UTC(year, monthNumber - 1, 1)).getUTCDay();
+    const daysInMonth = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate();
+    const weekdayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+    const cells = weekdayNames.map((day) => `<div class="worker-calendar-weekday" role="columnheader">${day}</div>`);
+    for (let blank = 0; blank < firstWeekday; blank += 1) {
+      cells.push('<div class="worker-calendar-day calendar-day-empty" role="gridcell" aria-hidden="true"></div>');
+    }
+    for (let day = 1; day <= daysInMonth; day += 1) {
+      const dateValue = `${month}-${String(day).padStart(2, "0")}`;
+      const hours = worker.attendance[dateValue];
+      let statusClass = "calendar-day-unmarked";
+      let statusLabel = "—";
+      let statusDescription = "Not marked";
+      if (hours === 0) {
+        statusClass = "calendar-day-absent";
+        statusLabel = statusDescription = "Absent";
+      } else if (hours === 8) {
+        statusClass = "calendar-day-eight";
+        statusLabel = "8h";
+        statusDescription = "8 hours";
+      } else if (hours > 8) {
+        statusClass = "calendar-day-shift";
+        statusLabel = `${hours}h`;
+        statusDescription = `${hours} hours`;
+      }
+      cells.push(`<div class="worker-calendar-day ${statusClass}" role="gridcell" aria-label="${dateValue}: ${statusDescription}"><span class="calendar-day-number">${day}</span><span class="calendar-day-status">${statusLabel}</span></div>`);
+    }
+    grid.innerHTML = cells.join("");
+    const monthName = new Intl.DateTimeFormat("en", { month: "long", year: "numeric" })
+      .format(new Date(`${month}-01T12:00:00`));
+    $("#worker-calendar-title").textContent = worker.name;
+    $("#worker-calendar-description").textContent = `${monthName} · ${worker.standard_hours || 12}-hour full shift`;
+  };
+
+  const loadCalendarMonth = async (month) => {
+    if (!validMonth(month) || workerId === null) return;
+    monthInput.value = month;
+    const currentRequestId = ++requestId;
+    try {
+      const result = month === dashboard?.month
+        ? dashboard
+        : await request(`/api/dashboard?month=${encodeURIComponent(month)}`);
+      if (currentRequestId !== requestId || !dialog.open) return;
+      const worker = result.workers.find((item) => item.id === workerId);
+      if (!worker) {
+        showToast("Worker could not be found.", true);
+        dialog.close();
+        return;
+      }
+      renderCalendar(worker, month);
+    } catch (error) {
+      if (currentRequestId === requestId) showToast(error.message, true);
+    }
+  };
+
+  document.addEventListener("click", (event) => {
+    const trigger = event.target.closest("[data-worker-calendar]");
+    if (!trigger || !dashboard) return;
+    workerId = Number(trigger.dataset.workerCalendar);
+    const worker = dashboard.workers.find((item) => item.id === workerId);
+    if (!worker) return;
+    dialog.showModal();
+    void loadCalendarMonth(dashboard.month);
+  });
+  $("#worker-calendar-close").addEventListener("click", () => dialog.close());
+  monthInput.addEventListener("change", () => {
+    void loadCalendarMonth(monthInput.value);
+  });
+  const shiftMonth = (amount) => {
+    const [year, month] = monthInput.value.split("-").map(Number);
+    const shifted = new Date(Date.UTC(year, month - 1 + amount, 1));
+    const nextMonth = `${shifted.getUTCFullYear()}-${String(shifted.getUTCMonth() + 1).padStart(2, "0")}`;
+    void loadCalendarMonth(nextMonth);
+  };
+  $("#worker-calendar-previous").addEventListener("click", () => shiftMonth(-1));
+  $("#worker-calendar-next").addEventListener("click", () => shiftMonth(1));
+  dialog.addEventListener("close", () => {
+    requestId += 1;
+    workerId = null;
+  });
 }
 
 function formatPairs(pairs) {
@@ -284,6 +376,8 @@ function render() {
   if (page === "attendance") renderAttendance();
   if (page === "salary") renderSalary();
 }
+
+setupWorkerCalendar();
 
 const workerOrderInput = $("#worker-order");
 if (workerOrderInput) {

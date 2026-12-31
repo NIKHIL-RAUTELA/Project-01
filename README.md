@@ -37,4 +37,6 @@ The Production page records the number of individual shoes made each day, divide
 
 Peoples, Attendance, and Salary each offer an **Arrange by** selector. Alphabetical order is the default; **Added first** shows workers in the order they were created. The selected order is saved in the browser and shared across all three pages.
 
+Click a worker's name in Attendance or Salary to open their month-by-month attendance calendar. Full shifts, 8-hour shifts, absences, and unmarked days have distinct colors; use the calendar's month picker or arrows to review another month.
+
 The interface uses a dark navy theme with lavender accents.

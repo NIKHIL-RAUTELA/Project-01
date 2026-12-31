@@ -59,6 +59,22 @@
     </section>
     <footer class="footer"><span>Made for the people who make it happen <span class="footer-heart">♥</span></span><span>Daybook <span class="footer-separator">·</span> People & pay, in one place</span></footer>
   </main>
+  <dialog class="worker-dialog worker-calendar-dialog" id="worker-calendar-dialog" aria-labelledby="worker-calendar-title">
+    <div class="dialog-top">
+      <div><div class="eyebrow">MONTHLY ATTENDANCE</div><h2 id="worker-calendar-title">Worker calendar</h2><p id="worker-calendar-description"></p></div>
+      <button class="dialog-close" id="worker-calendar-close" type="button" aria-label="Close calendar">×</button>
+    </div>
+    <div class="worker-calendar-toolbar">
+      <button class="button button-quiet" id="worker-calendar-previous" type="button" aria-label="Previous month">‹</button>
+      <label class="sr-only" for="worker-calendar-month">Calendar month</label>
+      <input id="worker-calendar-month" type="month">
+      <button class="button button-quiet" id="worker-calendar-next" type="button" aria-label="Next month">›</button>
+    </div>
+    <div class="worker-calendar-legend" aria-label="Attendance status legend">
+      <span class="calendar-legend-shift">Full shift</span><span class="calendar-legend-eight">8 hours</span><span class="calendar-legend-absent">Absent</span><span class="calendar-legend-unmarked">Not marked</span>
+    </div>
+    <div class="worker-calendar-grid" id="worker-calendar-grid" role="grid" aria-label="Monthly attendance"></div>
+  </dialog>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 </body>
 </html>
